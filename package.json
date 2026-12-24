@@ -1,0 +1,56 @@
+{
+	"name": "n8n-nodes-applaunchflow",
+	"version": "0.1.0",
+	"description": "n8n nodes for AppLaunchFlow: export App Store and Google Play screenshots, publish them to the stores and follow keyword ranks.",
+	"license": "MIT",
+	"homepage": "https://www.applaunchflow.com",
+	"keywords": [
+		"n8n-community-node-package",
+		"app store",
+		"google play",
+		"screenshots",
+		"aso",
+		"localization"
+	],
+	"author": {
+		"name": "AppLaunchFlow",
+		"email": "support@applaunchflow.com"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/ynnickw/n8n-nodes-applaunchflow.git"
+	},
+	"scripts": {
+		"build": "n8n-node build",
+		"dev": "n8n-node dev",
+		"lint": "n8n-node lint",
+		"lint:fix": "n8n-node lint --fix",
+		"release": "n8n-node release",
+		"prepublishOnly": "n8n-node prerelease",
+		"test": "npm run build && node --test test/*.test.mjs"
+	},
+	"files": [
+		"dist"
+	],
+	"n8n": {
+		"n8nNodesApiVersion": 1,
+		"strict": true,
+		"credentials": [
+			"dist/credentials/AppLaunchFlowApi.credentials.js"
+		],
+		"nodes": [
+			"dist/nodes/AppLaunchFlow/AppLaunchFlow.node.js",
+			"dist/nodes/AppLaunchFlowTrigger/AppLaunchFlowTrigger.node.js"
+		]
+	},
+	"devDependencies": {
+		"@n8n/node-cli": "1.7.4",
+		"eslint": "9.32.0",
+		"prettier": "3.6.2",
+		"release-it": "^21.1.0",
+		"typescript": "5.9.2"
+	},
+	"peerDependencies": {
+		"n8n-workflow": "*"
+	}
+}
