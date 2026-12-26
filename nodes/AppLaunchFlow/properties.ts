@@ -1,7 +1,11 @@
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 import { projectField } from '../shared';
 
-const show = (resource: string, operation: string[], more: Record<string, string[]> = {}) => ({
+const show = (
+	resource: string,
+	operation: string[],
+	more: Record<string, (string | boolean)[]> = {},
+) => ({
 	show: { resource: [resource], operation, ...more },
 });
 
@@ -13,18 +17,6 @@ const operations = (resource: string, options: INodePropertyOptions[]): INodePro
 	displayOptions: { show: { resource: [resource] } },
 	options,
 	default: String(options[0].value),
-});
-
-const storeField = (resource: string, operation: string[]): INodeProperties => ({
-	displayName: 'Store',
-	name: 'provider',
-	type: 'options',
-	displayOptions: show(resource, operation),
-	options: [
-		{ name: 'App Store', value: 'apple' },
-		{ name: 'Google Play', value: 'google_play' },
-	],
-	default: 'apple',
 });
 
 const waitFields = (resource: string, operation: string, what: string): INodeProperties[] => [
@@ -41,9 +33,7 @@ const waitFields = (resource: string, operation: string, what: string): INodePro
 		name: 'timeout',
 		type: 'number',
 		typeOptions: { minValue: 1, maxValue: 120 },
-		displayOptions: {
-			show: { resource: [resource], operation: [operation], wait: [true] },
-		},
+		displayOptions: show(resource, [operation], { wait: [true] }),
 		default: 30,
 	},
 ];
@@ -62,9 +52,7 @@ const listFields = (resource: string, operation: string): INodeProperties[] => [
 		name: 'limit',
 		type: 'number',
 		typeOptions: { minValue: 1 },
-		displayOptions: {
-			show: { resource: [resource], operation: [operation], returnAll: [false] },
-		},
+		displayOptions: show(resource, [operation], { returnAll: [false] }),
 		default: 50,
 		description: 'Max number of results to return',
 	},
@@ -246,7 +234,17 @@ export const properties: INodeProperties[] = [
 		default: ['mobile'],
 	},
 
-	storeField('storePage', ['publish']),
+	{
+		displayName: 'Store',
+		name: 'provider',
+		type: 'options',
+		displayOptions: show('storePage', ['publish']),
+		options: [
+			{ name: 'App Store', value: 'apple' },
+			{ name: 'Google Play', value: 'google_play' },
+		],
+		default: 'apple',
+	},
 	{
 		displayName: 'Publish',
 		name: 'content',
