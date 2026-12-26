@@ -230,6 +230,23 @@ test('target languages accept a comma-separated list', async () => {
 	});
 });
 
+test('the language list shows names in alphabetical order', async () => {
+	const context = fakeContext(
+		{},
+		{
+			'GET /translations': {
+				rows: [{ language: 'ko' }, { language: 'pt-BR' }, { language: 'en' }],
+			},
+		},
+		{ getCurrentNodeParameter: () => project },
+	);
+	assert.deepEqual(await new AppLaunchFlow().methods.loadOptions.getLanguages.call(context), [
+		{ name: 'Brazilian Portuguese (pt-BR)', value: 'pt-BR' },
+		{ name: 'English (en)', value: 'en' },
+		{ name: 'Korean (ko)', value: 'ko' },
+	]);
+});
+
 function poller(parameters, route, reply) {
 	const state = {};
 	const context = fakeContext(

@@ -104,6 +104,13 @@ export function storeTextRows(copy: StoreText | null) {
 	];
 }
 
+export function languageOptions(codes: string[]) {
+	const names = new Intl.DisplayNames(['en'], { type: 'language' });
+	return codes
+		.map((code) => ({ name: `${names.of(code) ?? code} (${code})`, value: code }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function keywordRow(row: IDataObject) {
 	return Object.fromEntries(
 		[

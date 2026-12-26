@@ -10,7 +10,14 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError, sleep } from 'n8n-workflow';
 import type { StoreText } from '../shared';
-import { apiRequest, getAll, getProjects, keywordRow, storeTextRows } from '../shared';
+import {
+	apiRequest,
+	getAll,
+	getProjects,
+	keywordRow,
+	languageOptions,
+	storeTextRows,
+} from '../shared';
 import { properties } from './properties';
 
 const POLL_MS = 5000;
@@ -347,10 +354,7 @@ export class AppLaunchFlow implements INodeType {
 					path: '/translations',
 					qs: { generationId: this.getCurrentNodeParameter('projectId') as string, summary: '1' },
 				});
-				return (rows as IDataObject[]).map(({ language }) => ({
-					name: String(language),
-					value: String(language),
-				}));
+				return languageOptions((rows as IDataObject[]).map(({ language }) => String(language)));
 			},
 			async getScreenshotSets(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 				return getVariants(this, 'screenshots');
