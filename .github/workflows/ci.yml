@@ -24,14 +24,12 @@ jobs:
           node-version: 'lts/*'
           cache: 'npm'
 
+      # EXTERNAL(npm): isolated-vm and ssh2 compile native addons that only n8n itself loads.
       - name: Install dependencies
-        run: 'npm ci'
+        run: 'npm ci --ignore-scripts'
 
       - name: Run lint
         run: 'npm run lint'
 
-      - name: Run build
-        run: 'npm run build'
-
-      - name: Run tests
+      - name: Build and test
         run: 'npm test'
