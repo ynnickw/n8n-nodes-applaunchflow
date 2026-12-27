@@ -13,12 +13,14 @@ const node = { id: 'node-1', name: 'AppLaunchFlow', type: 'test', typeVersion: 1
 
 function fakeContext(parameters, routes, extra = {}) {
 	const calls = [];
+	const nodeContext = {};
 	return {
 		calls,
 		getInputData: () => [{ json: {} }],
 		getNodeParameter: (name) => parameters[name],
 		getNode: () => node,
 		getExecutionId: () => '77',
+		getContext: () => nodeContext,
 		evaluateExpression: () => 0,
 		continueOnFail: () => false,
 		helpers: {
@@ -79,6 +81,25 @@ test('export waits for the package and returns it as a file', async () => {
 	});
 	assert.equal(context.calls[0].headers['Idempotency-Key'], 'n8n-77-node-1-0-0-export');
 });
+
+for (const { status, retryKey } of [
+	{ status: 'failed', retryKey: 'n8n-77-node-1-0-0-export-1' },
+	{ status: 'indeterminate', retryKey: 'n8n-77-node-1-0-0-export' },
+])
+	test(`retrying an export that ended as ${status} uses the key ${retryKey}`, async () => {
+		const context = fakeContext(
+			{ resource: 'screenshot', operation: 'export', wait: true, timeout: 1 },
+			{ 'POST /renders': { id: 'r1', status: 'queued' }, 'GET /renders/r1': { id: 'r1', status } },
+		);
+		await assert.rejects(run(context), /could not be exported/);
+		await assert.rejects(run(context), /could not be exported/);
+		assert.deepEqual(
+			context.calls
+				.filter(({ method }) => method === 'POST')
+				.map(({ headers }) => headers['Idempotency-Key']),
+			['n8n-77-node-1-0-0-export', retryKey],
+		);
+	});
 
 const publishing = {
 	resource: 'storePage',
@@ -230,6 +251,32 @@ test('target languages accept a comma-separated list', async () => {
 	});
 });
 
+test('a translation with failed languages stops the step and can be retried', async () => {
+	const replies = [
+		{
+			results: [
+				{ language: 'de', success: true },
+				{ language: 'fr', success: false, error: 'Timed out' },
+			],
+		},
+		{ results: [{ language: 'de' }, { language: 'fr' }] },
+	];
+	const context = fakeContext(
+		{ resource: 'storeText', operation: 'translate', projectId: project, targetLanguages: 'de,fr' },
+		{ 'POST /aso/translate': () => replies.shift() },
+	);
+	await assert.rejects(run(context), (error) => {
+		assert.equal(error.message, 'Could not translate into fr');
+		assert.equal(error.description, 'fr: Timed out');
+		return true;
+	});
+	assert.equal((await run(context))[0].length, 2);
+	assert.deepEqual(
+		context.calls.map(({ headers }) => headers['Idempotency-Key']),
+		['n8n-77-node-1-0-0-translate', 'n8n-77-node-1-0-0-translate-1'],
+	);
+});
+
 test('the language list shows names in alphabetical order', async () => {
 	const context = fakeContext(
 		{},
@@ -263,6 +310,7 @@ test('the export trigger starts once per finished export and ignores older ones'
 			items: [
 				{ id: 'old', status: 'succeeded' },
 				{ id: 'new', status: 'rendering' },
+				{ id: 'unknown', status: 'dispatching' },
 			],
 		},
 	};
@@ -271,10 +319,15 @@ test('the export trigger starts once per finished export and ignores older ones'
 	reply.value.items[1].status = 'succeeded';
 	assert.deepEqual(await poll(), [[{ json: { id: 'new', status: 'succeeded' } }]]);
 	assert.equal(await poll(), null);
+	reply.value.items[2].status = 'indeterminate';
+	assert.deepEqual(await poll(), [[{ json: { id: 'unknown', status: 'indeterminate' } }]]);
 });
 
 test('the rank trigger adds up small moves until the minimum is reached', async () => {
-	const reply = { value: { rows: [{ id: 'k', keyword: 'habit tracker', position: 20 }] } };
+	const latestScrapedAt = '2026-12-01T06:00:00.000Z';
+	const reply = {
+		value: { rows: [{ id: 'k', keyword: 'habit tracker', position: 20, latestScrapedAt }] },
+	};
 	const poll = poller(
 		{ event: 'rankChanged', storeProvider: 'app_store', minimumChange: 3 },
 		'GET /keywords',
@@ -283,12 +336,25 @@ test('the rank trigger adds up small moves until the minimum is reached', async 
 	assert.equal(await poll(), null);
 	reply.value.rows[0].position = 18;
 	assert.equal(await poll(), null);
+	const { rows } = reply.value;
+	reply.value = { rows: [] };
+	assert.equal(await poll(), null);
+	reply.value = { rows };
 	reply.value.rows[0].position = 17;
 	const [[{ json }]] = await poll();
 	assert.equal(json.position, 17);
 	assert.equal(json.previousPosition, 20);
 	reply.value.rows[0].position = null;
 	assert.equal((await poll())[0][0].json.previousPosition, 17);
-	reply.value.rows.push({ id: 'added', keyword: 'streaks', position: 4 });
+	reply.value.rows.push({
+		id: 'added',
+		keyword: 'streaks',
+		position: null,
+		latestScrapedAt: null,
+	});
 	assert.equal(await poll(), null);
+	Object.assign(reply.value.rows[1], { position: 42, latestScrapedAt });
+	assert.equal(await poll(), null);
+	reply.value.rows[1].position = 30;
+	assert.equal((await poll())[0][0].json.previousPosition, 42);
 });

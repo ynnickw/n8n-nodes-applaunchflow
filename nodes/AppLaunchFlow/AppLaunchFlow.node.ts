@@ -26,9 +26,21 @@ const FAILED_PUBLICATIONS = ['failed', 'uncertain', 'cancelled'];
 
 type Item = { context: IExecuteFunctions; index: number };
 
-function idempotencyKey({ context, index }: Item, step: string) {
+function operationKey({ context, index }: Item, step: string) {
 	const run = context.evaluateExpression('{{ $runIndex }}', index);
 	return ['n8n', context.getExecutionId(), context.getNode().id, run, index, step].join('-');
+}
+
+function idempotencyKey(item: Item, step: string) {
+	const key = operationKey(item, step);
+	const failures = item.context.getContext('node')[key];
+	return failures ? `${key}-${failures}` : key;
+}
+
+function countFailure(item: Item, step: string) {
+	const failures = item.context.getContext('node');
+	const key = operationKey(item, step);
+	failures[key] = (failures[key] ?? 0) + 1;
 }
 
 async function waitFor<T>(
@@ -102,6 +114,7 @@ async function exportScreenshots(item: Item) {
 			() => getExport(item, String(render.id)),
 			({ status }) => RUNNING_EXPORTS.includes(String(status)),
 		);
+		if (render.status === 'failed') countFailure(item, 'export');
 		if (render.status !== 'succeeded')
 			throw new NodeOperationError(context.getNode(), 'The screenshots could not be exported', {
 				itemIndex: index,
@@ -242,7 +255,20 @@ async function translate(item: Item, path: string, body: IDataObject) {
 		idempotencyKey: idempotencyKey(item, 'translate'),
 		itemIndex: index,
 	});
-	return (data.results as IDataObject[]) ?? [];
+	const results = (data.results as IDataObject[]) ?? [];
+	const failed = results.filter(({ success }) => success === false);
+	if (failed.length) {
+		countFailure(item, 'translate');
+		throw new NodeOperationError(
+			context.getNode(),
+			`Could not translate into ${failed.map(({ language }) => language).join(', ')}`,
+			{
+				itemIndex: index,
+				description: failed.map(({ language, error }) => `${language}: ${error}`).join('\n'),
+			},
+		);
+	}
+	return results;
 }
 
 async function run(item: Item): Promise<IDataObject | IDataObject[] | INodeExecutionData> {

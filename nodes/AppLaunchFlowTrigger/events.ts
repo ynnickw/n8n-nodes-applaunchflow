@@ -4,7 +4,7 @@ import { apiRequest, keywordRow } from '../shared';
 type Entry = { key: string; value: string | number | null; json: IDataObject };
 export type Snapshot = Record<string, Entry['value']>;
 
-const FINISHED_EXPORTS = ['succeeded', 'failed', 'cancelled'];
+const FINISHED_EXPORTS = ['succeeded', 'failed', 'cancelled', 'indeterminate'];
 const FINISHED_PUBLICATIONS = ['completed', 'failed', 'uncertain', 'cancelled'];
 
 const finished = (rows: IDataObject[], field: string, states: string[]): Entry[] =>
@@ -44,11 +44,13 @@ const readers: Record<string, (context: IPollFunctions, projectId: string) => Pr
 			path: '/keywords',
 			qs: { projectId, storeProvider: context.getNodeParameter('storeProvider') as string },
 		});
-		return (rows as IDataObject[]).map((row) => ({
-			key: String(row.id),
-			value: row.position as number | null,
-			json: keywordRow(row),
-		}));
+		return (rows as IDataObject[])
+			.filter((row) => row.latestScrapedAt)
+			.map((row) => ({
+				key: String(row.id),
+				value: row.position as number | null,
+				json: keywordRow(row),
+			}));
 	},
 };
 
@@ -59,7 +61,8 @@ function movedEnough(before: Entry['value'], now: Entry['value'], minimum: numbe
 		: true;
 }
 
-export function compare(entries: Entry[], before: Snapshot, event: string, minimum = 1) {
+export function compare(entries: Entry[], before: Snapshot, event: string, minimum: number) {
+	if (event === 'rankChanged' && !entries.length) return { snapshot: before, items: [] };
 	const snapshot: Snapshot = {};
 	const items: IDataObject[] = [];
 	for (const { key, value, json } of entries) {
